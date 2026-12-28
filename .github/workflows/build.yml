@@ -1,0 +1,62 @@
+name: Build TubePlay IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract source
+        run: unzip -o TubePlay-source.zip
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: |
+          cd TubePlay
+          cat > project.yml <<'EOF'
+          name: TubePlay
+          targets:
+            TubePlay:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources:
+                - TubePlayApp.swift
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.tubeplay.app
+                  GENERATE_INFOPLIST_FILE: YES
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+          xcodegen generate
+
+      - name: Build application
+        run: |
+          cd TubePlay
+          xcodebuild \
+            -project TubePlay.xcodeproj \
+            -scheme TubePlay \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R TubePlay/build/Build/Products/Release-iphoneos/TubePlay.app Payload/
+          zip -qr TubePlay.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TubePlay-IPA
+          path: TubePlay.ipa
